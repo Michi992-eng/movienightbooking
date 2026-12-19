@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { Tickets, type Seat } from "./ticket";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useBookingId } from "./client";
+import { BACK, CENTER, WING, type Seat } from "./seats";
+import { Tickets } from "./ticket";
 
-const CENTER = { rows: 9, seats: 14 };
-const WING = { rows: 11, seats: 6 };
-const BACK = { rows: 1, seats: 12 };
+type Taken = Record<string, "pending" | "paid">;
 
 function Block({
   label,
@@ -13,6 +14,7 @@ function Block({
   rows,
   seats,
   selected,
+  taken,
   onToggle,
   hideLabel,
 }: {
@@ -21,6 +23,7 @@ function Block({
   rows: number;
   seats: number;
   selected: Map<string, Seat>;
+  taken: Taken;
   onToggle: (seat: Seat) => void;
   hideLabel?: boolean;
 }) {
@@ -31,21 +34,25 @@ function Block({
           {Array.from({ length: seats }, (_, s) => {
             const seat = { id: `${prefix}-${r + 1}-${s + 1}`, label, row: r + 1, seat: s + 1 };
             const on = selected.has(seat.id);
+            const state = taken[seat.id];
             return (
               <button
                 type="button"
                 key={seat.id}
                 aria-pressed={on}
-                aria-label={`${label}: ${r + 1}-р эгнээ, ${s + 1}-р суудал`}
+                disabled={!!state}
+                aria-label={`${label}: ${r + 1}-р эгнээ, ${s + 1}-р суудал${state ? " (захиалагдсан)" : ""}`}
                 data-seat={seat.id}
                 onClick={() => onToggle(seat)}
-                className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-t-xl rounded-b-md border-b-4 text-[10px] font-medium transition-all duration-300 active:scale-90 ${
-                  on
+                className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-t-xl rounded-b-md border-b-4 text-[10px] font-medium transition-all duration-300 active:scale-90 disabled:cursor-not-allowed disabled:active:scale-100 ${
+                  state
+                    ? "border-zinc-800 bg-zinc-700 text-zinc-500"
+                    : on
                     ? "-translate-y-1 scale-110 border-amber-700 bg-gradient-to-b from-amber-200 to-amber-400 text-amber-950 shadow-[0_0_18px_4px_rgba(251,191,36,0.55)]"
                     : "border-rose-950 bg-gradient-to-b from-rose-600 to-rose-800 text-white/70 hover:-translate-y-0.5 hover:from-rose-500 hover:to-rose-700 hover:shadow-[0_0_12px_rgba(244,63,94,0.55)]"
                 }`}
               >
-                {on ? "★" : s + 1}
+                {state ? "✕" : on ? "★" : s + 1}
               </button>
             );
           })}
@@ -64,14 +71,39 @@ export default function Home() {
   const total =
     CENTER.rows * CENTER.seats + 2 * (WING.rows * WING.seats + BACK.rows * BACK.seats);
 
-  const toggle = (seat: Seat) =>
-    setSelected((prev) => {
-      const next = new Map(prev);
-      if (!next.delete(seat.id)) next.set(seat.id, seat);
-      return next;
-    });
+  const [taken, setTaken] = useState<Taken>({});
+  const hasBooking = !!useBookingId();
 
-  const shared = { selected, onToggle: toggle };
+  // Бусдын захиалсан суудлыг хэдэн секунд тутам шинэчилнэ.
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      fetch("/api/seats", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((d: { taken: Taken }) => {
+          if (!alive) return;
+          setTaken(d.taken);
+          // Намайг сонгож байх хооронд өөр хүн авчихвал сонголтоос хасна.
+          setSelected((prev) => {
+            const next = new Map([...prev].filter(([id]) => !d.taken[id]));
+            return next.size === prev.size ? prev : next;
+          });
+        })
+        .catch(() => {});
+    const first = setTimeout(load, 0);
+    const t = setInterval(load, 4000);
+    return () => {
+      alive = false;
+      clearTimeout(first);
+      clearInterval(t);
+    };
+  }, []);
+
+  // 1 хүн зөвхөн 1 тасалбар авна: шинээр сонговол өмнөх сонголт солигдоно.
+  const toggle = (seat: Seat) =>
+    setSelected((prev) => (prev.has(seat.id) ? new Map() : new Map([[seat.id, seat]])));
+
+  const shared = { selected, taken, onToggle: toggle };
   const count = selected.size;
 
   return (
@@ -95,8 +127,19 @@ export default function Home() {
           <span className="flex items-center gap-2">
             <i className="h-3.5 w-3.5 rounded-t-md rounded-b bg-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.8)]" /> Сонгосон
           </span>
+          <span className="flex items-center gap-2">
+            <i className="h-3.5 w-3.5 rounded-t-md rounded-b bg-zinc-700" /> Захиалагдсан
+          </span>
           <span>Нийт {total} суудал</span>
         </div>
+        <p className="mt-3 text-center text-xs text-zinc-500">Нэг хүн зөвхөн 1 тасалбар авна.</p>
+        {hasBooking && (
+          <p className="mt-4 text-center">
+            <Link href="/payment" className="text-sm text-amber-300 underline underline-offset-4">
+              Миний захиалгыг харах →
+            </Link>
+          </p>
+        )}
 
         <div className="mt-10 overflow-x-auto px-2 pb-4">
           <div className="relative mx-auto w-max">

@@ -2,8 +2,18 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { clearBookingId, getClientId, setBookingId, useBookingId } from "../client";
+import { parseSeat } from "../seats";
 import { EVENT, money } from "../ticket";
+
+type Booking = {
+  id: string;
+  name: string;
+  seat: { id: string; label: string; row: number; seat: number };
+  status: "pending" | "paid" | "released" | "expired";
+  expiresAt: number;
+};
 
 const ACCOUNT = { number: "MN500004000", owner: "Bold" };
 
@@ -12,18 +22,169 @@ const gold =
 const ghost =
   "cursor-pointer rounded-full border border-white/15 px-6 py-3.5 text-zinc-300 transition hover:bg-white/10";
 
+function Countdown({ booking, offset, onEnd }: { booking: Booking; offset: number; onEnd: () => void }) {
+  const [left, setLeft] = useState(() => Math.max(0, booking.expiresAt - (Date.now() + offset)));
+  useEffect(() => {
+    const t = setInterval(() => {
+      const l = Math.max(0, booking.expiresAt - (Date.now() + offset));
+      setLeft(l);
+      if (l === 0) onEnd();
+    }, 250);
+    return () => clearInterval(t);
+  }, [booking.expiresAt, offset, onEnd]);
+  const sec = Math.ceil(left / 1000);
+  return (
+    <span className="font-mono text-6xl font-semibold tabular-nums">
+      {String(Math.floor(sec / 60)).padStart(2, "0")}:{String(sec % 60).padStart(2, "0")}
+    </span>
+  );
+}
+
+/** Захиалсан хүний харах төлөв: тоолуур / баталгаажсан / цуцлагдсан. */
+function Status({ initial }: { initial: string }) {
+  const [booking, setBooking] = useState<Booking | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [missing, setMissing] = useState(false);
+
+  const refresh = useRef(() => {});
+  useEffect(() => {
+    let alive = true;
+    refresh.current = () =>
+      fetch(`/api/bookings/${initial}`, { cache: "no-store" })
+        .then(async (r) => {
+          if (r.status === 404) return alive && setMissing(true);
+          const d: { booking: Booking; now: number } = await r.json();
+          if (!alive) return;
+          setOffset(d.now - Date.now());
+          setBooking(d.booking);
+        })
+        .catch(() => {});
+    refresh.current();
+    // Админ баталгаажуулсныг мэдэхийн тулд хэдэн секунд тутам асууна.
+    const t = setInterval(() => refresh.current(), 3000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [initial]);
+
+  const router = useRouter();
+  const reset = () => {
+    clearBookingId();
+    router.push("/");
+  };
+
+  if (missing)
+    return (
+      <div className="pop text-center">
+        <p className="text-zinc-400">Захиалга олдсонгүй.</p>
+        <button type="button" onClick={reset} className={`${gold} mt-6`}>
+          Нүүр хуудас руу
+        </button>
+      </div>
+    );
+  if (!booking) return <p className="text-center text-zinc-500">Ачаалж байна…</p>;
+
+  const seat = `${booking.seat.label} · ${booking.seat.row}-р эгнээ, ${booking.seat.seat}-р суудал`;
+
+  if (booking.status === "paid")
+    return (
+      <div role="status" className="pop text-center">
+        <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-b from-amber-200 to-amber-400 text-4xl text-amber-950 shadow-[0_0_50px_rgba(251,191,36,0.6)]">
+          ✓
+        </div>
+        <h1 className="mt-6 font-serif text-4xl italic text-amber-200">Баталгаажлаа!</h1>
+        <p className="mt-3 text-zinc-300">
+          {booking.name}, таны төлбөр баталгаажиж суудал тань захиалагдлаа.
+        </p>
+        <p className="mt-2 text-sm text-zinc-500">{seat}</p>
+        <p className="mt-1 font-mono text-sm text-zinc-500">{booking.seat.id}</p>
+        <Link href="/" className={`${ghost} mt-8 inline-block`}>
+          Нүүр хуудас руу
+        </Link>
+      </div>
+    );
+
+  if (booking.status === "pending")
+    return (
+      <div role="status" className="pop text-center">
+        <p className="text-xs uppercase tracking-[0.4em] text-amber-300/70">Төлбөр шалгаж байна</p>
+        <div className="mt-6 text-amber-200">
+          <Countdown booking={booking} offset={offset} onEnd={() => refresh.current()} />
+        </div>
+        <p className="mt-6 text-zinc-300">
+          Админ таны төлбөрийг шалгаж байна. Энэ хугацаанд таны суудал түр хадгалагдсан байна.
+        </p>
+        <p className="mt-2 text-sm text-zinc-500">{seat}</p>
+        <p className="mt-4 rounded-xl bg-white/5 p-3 text-xs text-zinc-400">
+          5 минутын дотор төлбөр орж ирэхгүй бол таны суудал цуцлагдана.
+        </p>
+      </div>
+    );
+
+  return (
+    <div role="status" className="pop text-center">
+      <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-rose-900 text-4xl text-rose-100">
+        ✕
+      </div>
+      <h1 className="mt-6 font-serif text-3xl italic text-rose-200">Суудал цуцлагдлаа</h1>
+      <p className="mt-3 text-zinc-300">
+        {booking.status === "expired"
+          ? "5 минутын дотор төлбөр орж ирээгүй тул таны суудал түр цуцлагдлаа."
+          : "Админ таны төлбөрийг олж чадаагүй тул захиалга цуцлагдлаа."}
+      </p>
+      <p className="mt-2 text-sm text-zinc-500">{seat}</p>
+      <button type="button" onClick={reset} className={`${gold} mt-8`}>
+        Дахин суудал сонгох
+      </button>
+    </div>
+  );
+}
+
 function Payment() {
   const router = useRouter();
   const params = useSearchParams();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [done, setDone] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const bookingId = useBookingId();
 
-  const tickets = [
-    ...new Set(
-      (params.get("seats") ?? "").split(",").filter((id) => /^(L|C|R|BL|BR)-\d+-\d+$/.test(id)),
-    ),
-  ];
+  // 1 хүн 1 тасалбар: зөвхөн эхний суудлыг авна.
+  const seat = (params.get("seats") ?? "").split(",").map(parseSeat).find(Boolean) ?? null;
+  const tickets = seat ? [seat.id] : [];
+
+  const book = async () => {
+    if (!seat) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId: getClientId(), name, seatId: seat.id }),
+      });
+      const d = await res.json();
+      dialog.current?.close();
+      if (res.ok) {
+        setBookingId(d.booking.id);
+      } else if (d.error === "already_booked" && d.bookingId) {
+        setBookingId(d.bookingId);
+      } else if (d.error === "seat_taken") {
+        setError("Уучлаарай, энэ суудлыг өөр хүн авчихлаа. Өөр суудал сонгоно уу.");
+      } else {
+        setError("Алдаа гарлаа. Дахин оролдоно уу.");
+      }
+    } catch {
+      setError("Сүлжээний алдаа. Дахин оролдоно уу.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (bookingId === undefined) return null;
+  if (bookingId) return <Status initial={bookingId} />;
 
   if (tickets.length === 0)
     return (
@@ -31,23 +192,6 @@ function Payment() {
         <p className="text-zinc-400">Суудал сонгогдоогүй байна.</p>
         <Link href="/" className={`${gold} mt-6 inline-block`}>
           Суудал сонгох
-        </Link>
-      </div>
-    );
-
-  if (done)
-    return (
-      <div role="status" className="pop text-center">
-        <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-b from-amber-200 to-amber-400 text-4xl text-amber-950 shadow-[0_0_50px_rgba(251,191,36,0.6)]">
-          ✓
-        </div>
-        <h1 className="mt-6 font-serif text-4xl italic text-amber-200">Баярлалаа!</h1>
-        <p className="mt-3 text-zinc-300">
-          Админ төлбөрийг тань шалгаад танд message очно.
-        </p>
-        <p className="mt-2 font-mono text-sm text-zinc-500">{tickets.join(", ")}</p>
-        <Link href="/" className={`${ghost} mt-8 inline-block`}>
-          Нүүр хуудас руу
         </Link>
       </div>
     );
@@ -101,11 +245,34 @@ function Payment() {
 
         <p className="mt-6 rounded-xl bg-rose-900/10 p-4 text-sm">
           Гүйлгээний утга дээр <b>өөрийн нэр</b> болон <b>тасалбарын дугаараа</b> бичнэ үү.
-          <span className="mt-1 block font-mono text-xs">Жишээ: Нэр {tickets.join(" ")}</span>
+          <span className="mt-1 block font-mono text-xs">Жишээ: {name.trim() || "Нэр"} {tickets.join(" ")}</span>
         </p>
       </div>
 
-      <button type="button" onClick={() => dialog.current?.showModal()} className={`${gold} mt-6 w-full`}>
+      <label className="mt-6 block">
+        <span className="text-xs uppercase tracking-[0.3em] text-zinc-400">Таны нэр</span>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={60}
+          autoComplete="name"
+          placeholder="Гүйлгээний утга дээр бичсэн нэр"
+          className="mt-2 w-full rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-zinc-100 outline-none focus:border-amber-300"
+        />
+      </label>
+
+      {error && (
+        <p role="alert" className="mt-4 rounded-xl bg-rose-900/40 p-3 text-sm text-rose-100">
+          {error}
+        </p>
+      )}
+
+      <button
+        type="button"
+        disabled={!name.trim()}
+        onClick={() => dialog.current?.showModal()}
+        className={`${gold} mt-4 w-full disabled:cursor-not-allowed disabled:opacity-40`}
+      >
         Суудал баталгаажуулах
       </button>
 
@@ -121,14 +288,7 @@ function Payment() {
           <button type="button" onClick={() => dialog.current?.close()} className={ghost}>
             Үгүй
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              dialog.current?.close();
-              setDone(true);
-            }}
-            className={gold}
-          >
+          <button type="button" disabled={busy} onClick={book} className={gold}>
             Тийм
           </button>
         </div>

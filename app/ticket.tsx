@@ -15,7 +15,8 @@ export const EVENT = {
   poster: "", // жишээ: "/poster.jpg" (зургаа public/ дотор хийнэ)
 };
 
-export type Seat = { id: string; label: string; row: number; seat: number };
+export type { Seat } from "./seats";
+import type { Seat } from "./seats";
 
 const BARS = [3, 1, 2, 1, 4, 1, 1, 2, 3, 1, 2, 4, 1, 1, 3, 2, 1, 4, 2, 1, 1, 3, 1, 2, 4, 1, 2, 1, 3];
 
