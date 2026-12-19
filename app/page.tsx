@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useBookingId } from "./client";
 import { BACK, CENTER, WING, type Seat } from "./seats";
 import { Tickets } from "./ticket";
@@ -67,6 +67,124 @@ function Block({
         <p className="mt-2 text-[11px] uppercase tracking-[0.25em] text-zinc-500">{label}</p>
       )}
     </section>
+  );
+}
+
+const MAX_ZOOM = 3;
+const clamp = (z: number) => Math.min(MAX_ZOOM, Math.max(1, z));
+
+/**
+ * Танхимыг дэлгэцийн өргөнд багтаана. Хэрэглэгч +/− товч эсвэл хоёр хуруугаар
+ * (pinch) томруулж, томруулсан үедээ хажуу тийш гүйлгэж болно.
+ */
+function Fit({ children }: { children: ReactNode }) {
+  const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const sizer = useRef<HTMLDivElement>(null);
+  const [dims, setDims] = useState({ base: 1, w: 0, h: 0 });
+  const [zoom, setZoom] = useState(1);
+  const anchor = useRef<number | null>(null); // томруулах үед төвийг хадгалах
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const lastDist = useRef(0);
+
+  useLayoutEffect(() => {
+    const o = outer.current;
+    const i = inner.current;
+    if (!o || !i) return;
+    const measure = () => {
+      if (!o.clientWidth || !i.offsetWidth) return;
+      setDims({
+        base: Math.min(1, o.clientWidth / i.offsetWidth),
+        w: i.offsetWidth,
+        h: i.offsetHeight,
+      });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(o);
+    ro.observe(i);
+    return () => ro.disconnect();
+  }, []);
+
+  const scale = dims.base * zoom;
+
+  // Томруулсны дараа өмнө нь харж байсан төвөө хадгална.
+  useLayoutEffect(() => {
+    const o = outer.current;
+    const sz = sizer.current;
+    if (o && sz && anchor.current !== null) {
+      o.scrollLeft = anchor.current * sz.offsetWidth - o.clientWidth / 2;
+      anchor.current = null;
+    }
+  }, [zoom]);
+
+  const zoomBy = (factor: number) => {
+    const o = outer.current;
+    const sz = sizer.current;
+    if (o && sz && sz.offsetWidth) anchor.current = (o.scrollLeft + o.clientWidth / 2) / sz.offsetWidth;
+    setZoom((z) => clamp(z * factor));
+  };
+
+  const dist = () => {
+    const [a, b] = [...pointers.current.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+
+  const btn =
+    "flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/5 text-lg text-zinc-200 transition hover:bg-white/15 active:scale-90 disabled:cursor-not-allowed disabled:opacity-30";
+
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-end gap-2">
+        <span className="mr-1 text-xs text-zinc-500">{Math.round(zoom * 100)}%</span>
+        <button type="button" aria-label="Жижигрүүлэх" className={btn} disabled={zoom <= 1} onClick={() => zoomBy(1 / 1.4)}>
+          −
+        </button>
+        <button type="button" aria-label="Томруулах" className={btn} disabled={zoom >= MAX_ZOOM} onClick={() => zoomBy(1.4)}>
+          +
+        </button>
+      </div>
+      <div
+        ref={outer}
+        className="w-full overflow-x-auto"
+        style={{ touchAction: "pan-x pan-y" }}
+        onPointerDown={(e) => {
+          pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (pointers.current.size === 2) lastDist.current = dist();
+        }}
+        onPointerMove={(e) => {
+          if (!pointers.current.has(e.pointerId)) return;
+          pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (pointers.current.size === 2 && lastDist.current) {
+            const d = dist();
+            zoomBy(d / lastDist.current);
+            lastDist.current = d;
+          }
+        }}
+        onPointerUp={(e) => {
+          pointers.current.delete(e.pointerId);
+          lastDist.current = 0;
+        }}
+        onPointerCancel={(e) => {
+          pointers.current.delete(e.pointerId);
+          lastDist.current = 0;
+        }}
+      >
+        <div
+          ref={sizer}
+          className="relative mx-auto"
+          style={{ width: dims.w * scale || undefined, height: dims.h * scale || 560 }}
+        >
+          <div
+            ref={inner}
+            className="absolute left-0 top-0 w-max origin-top-left"
+            style={{ transform: `scale(${scale})` }}
+          >
+            {children}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -169,8 +287,9 @@ export default function Home() {
           </p>
         )}
 
-        <div className="mt-10 overflow-x-auto px-2 pb-4">
-          <div className="relative mx-auto w-max">
+        <div className="mt-10 pb-4">
+          <Fit>
+          <div className="relative w-max">
             <div
               aria-hidden
               className="pointer-events-none absolute inset-x-[12%] top-6 h-64 bg-gradient-to-b from-amber-100/15 to-transparent blur-xl [clip-path:polygon(18%_0,82%_0,100%_100%,0_100%)]"
@@ -178,17 +297,18 @@ export default function Home() {
             <div className="mx-auto h-12 w-4/5 rounded-t-[100%] border-t-4 border-amber-100 shadow-[0_-16px_60px_rgba(253,230,138,0.55)]" />
             <p className="-mt-5 text-center text-xs tracking-[0.6em] text-amber-100/60">ДЭЛГЭЦ</p>
 
-            <div className="relative mt-14 flex items-start justify-center gap-10">
+            <div className="relative mt-14 flex items-start justify-center gap-5 sm:gap-10">
               <Block label="Зүүн жигүүр" prefix="L" {...WING} {...shared} hideLabel />
               <Block label="Гол хэсэг" prefix="C" {...CENTER} {...shared} />
               <Block label="Баруун жигүүр" prefix="R" {...WING} {...shared} hideLabel />
             </div>
 
-            <div className="mt-2 flex justify-between gap-10">
+            <div className="mt-2 flex justify-between gap-5 sm:gap-10">
               <Block label="Зүүн арын эгнээ" prefix="BL" {...BACK} {...shared} />
               <Block label="Баруун арын эгнээ" prefix="BR" {...BACK} {...shared} />
             </div>
           </div>
+          </Fit>
         </div>
       </div>
 
