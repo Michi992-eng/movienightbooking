@@ -23,7 +23,7 @@ const BARS = [3, 1, 2, 1, 4, 1, 1, 2, 3, 1, 2, 4, 1, 1, 3, 2, 1, 4, 2, 1, 1, 3, 
 export const money = (n: number) => `${n.toLocaleString("en-US")}₮`;
 const notch = "absolute h-7 w-7 rounded-full bg-[#0b090f]";
 
-function Ticket({ seat, index }: { seat: Seat; index: number }) {
+export function Ticket({ seat, index, name }: { seat: Seat; index: number; name?: string }) {
   return (
     <article
       data-ticket={seat.id}
@@ -62,6 +62,7 @@ function Ticket({ seat, index }: { seat: Seat; index: number }) {
           </div>
         </dl>
 
+        {name && <p className="truncate text-lg font-semibold">{name}</p>}
         <p className="flex items-baseline justify-between text-sm">
           <span>{seat.label}</span>
           <span className="text-lg font-semibold">{money(EVENT.price)}</span>

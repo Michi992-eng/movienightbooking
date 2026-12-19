@@ -15,6 +15,7 @@ function Block({
   seats,
   selected,
   taken,
+  mine,
   onToggle,
   hideLabel,
 }: {
@@ -24,6 +25,7 @@ function Block({
   seats: number;
   selected: Map<string, Seat>;
   taken: Taken;
+  mine: string | null;
   onToggle: (seat: Seat) => void;
   hideLabel?: boolean;
 }) {
@@ -35,24 +37,27 @@ function Block({
             const seat = { id: `${prefix}-${r + 1}-${s + 1}`, label, row: r + 1, seat: s + 1 };
             const on = selected.has(seat.id);
             const state = taken[seat.id];
+            const own = seat.id === mine;
             return (
               <button
                 type="button"
                 key={seat.id}
                 aria-pressed={on}
                 disabled={!!state}
-                aria-label={`${label}: ${r + 1}-р эгнээ, ${s + 1}-р суудал${state ? " (захиалагдсан)" : ""}`}
+                aria-label={`${label}: ${r + 1}-р эгнээ, ${s + 1}-р суудал${own ? " (таны суудал)" : state ? " (захиалагдсан)" : ""}`}
                 data-seat={seat.id}
                 onClick={() => onToggle(seat)}
                 className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-t-xl rounded-b-md border-b-4 text-[10px] font-medium transition-all duration-300 active:scale-90 disabled:cursor-not-allowed disabled:active:scale-100 ${
-                  state
+                  own
+                    ? "scale-110 border-emerald-700 bg-gradient-to-b from-emerald-300 to-emerald-500 text-sm font-bold text-emerald-950 shadow-[0_0_18px_4px_rgba(52,211,153,0.55)] ring-2 ring-emerald-200/70"
+                    : state
                     ? "border-zinc-800 bg-zinc-700 text-zinc-500"
                     : on
                     ? "-translate-y-1 scale-110 border-amber-700 bg-gradient-to-b from-amber-200 to-amber-400 text-amber-950 shadow-[0_0_18px_4px_rgba(251,191,36,0.55)]"
                     : "border-rose-950 bg-gradient-to-b from-rose-600 to-rose-800 text-white/70 hover:-translate-y-0.5 hover:from-rose-500 hover:to-rose-700 hover:shadow-[0_0_12px_rgba(244,63,94,0.55)]"
                 }`}
               >
-                {state ? "✕" : on ? "★" : s + 1}
+                {own ? "♥" : state ? "✕" : on ? "★" : s + 1}
               </button>
             );
           })}
@@ -72,7 +77,9 @@ export default function Home() {
     CENTER.rows * CENTER.seats + 2 * (WING.rows * WING.seats + BACK.rows * BACK.seats);
 
   const [taken, setTaken] = useState<Taken>({});
-  const hasBooking = !!useBookingId();
+  const bookingId = useBookingId();
+  const hasBooking = !!bookingId;
+  const [mine, setMine] = useState<string | null>(null);
 
   // Бусдын захиалсан суудлыг хэдэн секунд тутам шинэчилнэ.
   useEffect(() => {
@@ -90,20 +97,36 @@ export default function Home() {
           });
         })
         .catch(() => {});
-    const first = setTimeout(load, 0);
-    const t = setInterval(load, 4000);
+    // Миний захиалсан суудал (хугацаа дууссан/цуцлагдсан бол тооцохгүй)
+    const loadMine = () =>
+      bookingId
+        ? fetch(`/api/bookings/${bookingId}`, { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d: { booking: { status: string; seat: { id: string } } } | null) => {
+              if (!alive) return;
+              const ok = d && (d.booking.status === "pending" || d.booking.status === "paid");
+              setMine(ok ? d.booking.seat.id : null);
+            })
+            .catch(() => {})
+        : Promise.resolve(void (alive && setMine(null)));
+    const both = () => {
+      load();
+      loadMine();
+    };
+    const first = setTimeout(both, 0);
+    const t = setInterval(both, 4000);
     return () => {
       alive = false;
       clearTimeout(first);
       clearInterval(t);
     };
-  }, []);
+  }, [bookingId]);
 
   // 1 хүн зөвхөн 1 тасалбар авна: шинээр сонговол өмнөх сонголт солигдоно.
   const toggle = (seat: Seat) =>
     setSelected((prev) => (prev.has(seat.id) ? new Map() : new Map([[seat.id, seat]])));
 
-  const shared = { selected, taken, onToggle: toggle };
+  const shared = { selected, taken, mine, onToggle: toggle };
   const count = selected.size;
 
   return (
@@ -130,6 +153,11 @@ export default function Home() {
           <span className="flex items-center gap-2">
             <i className="h-3.5 w-3.5 rounded-t-md rounded-b bg-zinc-700" /> Захиалагдсан
           </span>
+          {mine && (
+            <span className="flex items-center gap-2 text-emerald-300">
+              <i className="h-3.5 w-3.5 rounded-t-md rounded-b bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]" /> Миний суудал
+            </span>
+          )}
           <span>Нийт {total} суудал</span>
         </div>
         <p className="mt-3 text-center text-xs text-zinc-500">Нэг хүн зөвхөн 1 тасалбар авна.</p>

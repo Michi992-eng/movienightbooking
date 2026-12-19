@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { clearBookingId, getClientId, setBookingId, useBookingId } from "../client";
 import { parseSeat } from "../seats";
-import { EVENT, money } from "../ticket";
+import { EVENT, money, Ticket } from "../ticket";
 
 type Booking = {
   id: string;
@@ -41,7 +41,7 @@ function Countdown({ booking, offset, onEnd }: { booking: Booking; offset: numbe
 }
 
 /** Захиалсан хүний харах төлөв: тоолуур / баталгаажсан / цуцлагдсан. */
-function Status({ initial }: { initial: string }) {
+function Status({ initial, requested }: { initial: string; requested?: string }) {
   const [booking, setBooking] = useState<Booking | null>(null);
   const [offset, setOffset] = useState(0);
   const [missing, setMissing] = useState(false);
@@ -68,6 +68,28 @@ function Status({ initial }: { initial: string }) {
     };
   }, [initial]);
 
+  const ticketBox = useRef<HTMLDivElement>(null);
+  const [saving, setSaving] = useState(false);
+  const download = async () => {
+    const node = ticketBox.current?.querySelector("article");
+    if (!node || !booking) return;
+    setSaving(true);
+    try {
+      const { toPng } = await import("html-to-image");
+      const url = await toPng(node as HTMLElement, {
+        pixelRatio: 2,
+        cacheBust: true,
+        filter: (n) => !(n instanceof HTMLElement && n.classList.contains("shine")),
+      });
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ticket-${booking.seat.id}.png`;
+      a.click();
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const router = useRouter();
   const reset = () => {
     clearBookingId();
@@ -86,10 +108,21 @@ function Status({ initial }: { initial: string }) {
   if (!booking) return <p className="text-center text-zinc-500">Ачаалж байна…</p>;
 
   const seat = `${booking.seat.label} · ${booking.seat.row}-р эгнээ, ${booking.seat.seat}-р суудал`;
+  const view = () => {
+
+  // Өөр суудал сонгоод ирсэн ч 1 хүн 1 тасалбар тул өмнөх захиалгыг харуулж байгаагаа хэлнэ.
+  const notice =
+    requested && requested !== booking.seat.id && (booking.status === "pending" || booking.status === "paid") ? (
+      <p className="mb-6 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-200">
+        Та аль хэдийн тасалбар авсан байна. Нэг хүн зөвхөн 1 тасалбар авна, тиймээс шинэ суудал
+        ({requested}) сонгогдсонгүй.
+      </p>
+    ) : null;
 
   if (booking.status === "paid")
     return (
       <div role="status" className="pop text-center">
+        {notice}
         <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-b from-amber-200 to-amber-400 text-4xl text-amber-950 shadow-[0_0_50px_rgba(251,191,36,0.6)]">
           ✓
         </div>
@@ -98,16 +131,24 @@ function Status({ initial }: { initial: string }) {
           {booking.name}, таны төлбөр баталгаажиж суудал тань захиалагдлаа.
         </p>
         <p className="mt-2 text-sm text-zinc-500">{seat}</p>
-        <p className="mt-1 font-mono text-sm text-zinc-500">{booking.seat.id}</p>
-        <Link href="/" className={`${ghost} mt-8 inline-block`}>
-          Нүүр хуудас руу
-        </Link>
+        <div ref={ticketBox} className="mt-8 text-left">
+          <Ticket seat={booking.seat} index={0} name={booking.name} />
+        </div>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <button type="button" onClick={download} disabled={saving} className={`${gold} disabled:opacity-60`}>
+            {saving ? "Бэлдэж байна…" : "⬇ Тасалбар татах"}
+          </button>
+          <Link href="/" className={`${ghost} inline-block`}>
+            Нүүр хуудас руу
+          </Link>
+        </div>
       </div>
     );
 
   if (booking.status === "pending")
     return (
       <div role="status" className="pop text-center">
+        {notice}
         <p className="text-xs uppercase tracking-[0.4em] text-amber-300/70">Төлбөр шалгаж байна</p>
         <div className="mt-6 text-amber-200">
           <Countdown booking={booking} offset={offset} onEnd={() => refresh.current()} />
@@ -138,6 +179,10 @@ function Status({ initial }: { initial: string }) {
         Дахин суудал сонгох
       </button>
     </div>
+  );
+  };
+  return (
+    <div className={`mx-auto w-full ${booking.status === "paid" ? "max-w-4xl" : "max-w-md"}`}>{view()}</div>
   );
 }
 
@@ -184,11 +229,11 @@ function Payment() {
   };
 
   if (bookingId === undefined) return null;
-  if (bookingId) return <Status initial={bookingId} />;
+  if (bookingId) return <Status initial={bookingId} requested={seat?.id} />;
 
   if (tickets.length === 0)
     return (
-      <div className="text-center">
+      <div className="mx-auto max-w-md text-center">
         <p className="text-zinc-400">Суудал сонгогдоогүй байна.</p>
         <Link href="/" className={`${gold} mt-6 inline-block`}>
           Суудал сонгох
@@ -197,7 +242,7 @@ function Payment() {
     );
 
   return (
-    <div className="pop">
+    <div className="pop mx-auto max-w-md">
       <button type="button" onClick={() => router.back()} className={`${ghost} !px-4 !py-2 text-sm`}>
         ← Буцах
       </button>
@@ -300,7 +345,7 @@ function Payment() {
 export default function PaymentPage() {
   return (
     <main className="flex flex-1 items-center justify-center bg-[#07060b] px-4 py-12 text-zinc-100">
-      <div className="w-full max-w-md">
+      <div className="w-full max-w-4xl">
         <Suspense>
           <Payment />
         </Suspense>
