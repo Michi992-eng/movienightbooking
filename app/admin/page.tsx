@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setAdminPassword, useAdminPassword } from "../client";
+import { BACK, CENTER, WING } from "../seats";
 
 type Booking = {
   id: string;
@@ -33,6 +34,96 @@ function beep(ctx: AudioContext) {
   });
 }
 
+
+
+function MapBlock({
+  prefix,
+  rows,
+  seats,
+  taken,
+  focus,
+  onFocus,
+  label,
+}: {
+  prefix: string;
+  rows: number;
+  seats: number;
+  taken: Map<string, Booking>;
+  focus: string | null;
+  onFocus: (id: string) => void;
+  label?: string;
+}) {
+  return (
+    <section className="flex flex-col items-center gap-1.5">
+      {Array.from({ length: rows }, (_, r) => (
+        <div key={r} className="flex gap-1">
+          {Array.from({ length: seats }, (_, s) => {
+            const id = `${prefix}-${r + 1}-${s + 1}`;
+            const b = taken.get(id);
+            const on = focus === id;
+            return (
+              <button
+                type="button"
+                key={id}
+                title={b ? `${b.name} · ${b.seat.row}-р эгнээ, ${b.seat.seat}-р суудал` : `${r + 1}-р эгнээ, ${s + 1}-р суудал`}
+                onClick={() => b && onFocus(id)}
+                className={`flex h-6 w-6 items-center justify-center rounded-t-lg rounded-b border-b-2 text-[10px] font-semibold ${
+                  b?.status === "paid"
+                    ? "border-emerald-700 bg-emerald-400 text-emerald-950"
+                    : b
+                    ? "border-amber-700 bg-amber-300 text-amber-950"
+                    : "border-zinc-800 bg-zinc-800 text-zinc-600"
+                } ${b ? "cursor-pointer" : "cursor-default"} ${on ? "scale-125 ring-2 ring-white" : ""}`}
+              >
+                {b ? [...b.name.trim()][0]?.toUpperCase() : ""}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+      {label && <p className="mt-1 text-[10px] uppercase tracking-widest text-zinc-600">{label}</p>}
+    </section>
+  );
+}
+
+function AdminMap({
+  bookings,
+  focus,
+  onFocus,
+}: {
+  bookings: Booking[];
+  focus: string | null;
+  onFocus: (id: string) => void;
+}) {
+  const taken = new Map<string, Booking>();
+  for (const b of bookings) if (b.status === "paid" || b.status === "pending") taken.set(b.seat.id, b);
+  const p = { taken, focus, onFocus };
+  return (
+    <div className="mt-6 rounded-2xl bg-white/5 p-4">
+      <div className="mb-3 flex flex-wrap gap-4 text-xs text-zinc-400">
+        <span className="flex items-center gap-2"><i className="h-3 w-3 rounded bg-emerald-400" /> Төлсөн</span>
+        <span className="flex items-center gap-2"><i className="h-3 w-3 rounded bg-amber-300" /> Хүлээгдэж байна</span>
+        <span className="flex items-center gap-2"><i className="h-3 w-3 rounded bg-zinc-800" /> Сул</span>
+      </div>
+      <div className="overflow-x-auto pb-2">
+        <div className="mx-auto w-max">
+          <div className="mx-auto mb-4 h-5 w-3/5 rounded-t-[100%] border-t-4 border-amber-100/80" />
+          <p className="-mt-3 mb-4 text-center text-[10px] tracking-[0.5em] text-amber-100/50">ДЭЛГЭЦ</p>
+          <div className="flex items-start justify-center gap-4">
+            <MapBlock prefix="L" {...WING} {...p} />
+            <MapBlock prefix="C" {...CENTER} {...p} />
+            <MapBlock prefix="R" {...WING} {...p} />
+          </div>
+          <div className="mt-2 flex justify-between gap-4">
+            <MapBlock prefix="BL" {...BACK} {...p} />
+            <MapBlock prefix="BR" {...BACK} {...p} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Left({ until, now }: { until: number; now: number }) {
   const s = Math.max(0, Math.ceil((until - now) / 1000));
   return (
@@ -53,6 +144,7 @@ export default function Admin() {
   const [alerts, setAlerts] = useState(false);
   const setOffset = (v: number) => (offsetRef.current = v);
   const [error, setError] = useState("");
+  const [focus, setFocus] = useState<string | null>(null);
 
 
   const load = useCallback(async () => {
@@ -170,7 +262,35 @@ export default function Admin() {
           Хүлээгдэж байна {count("pending")} · Төлөгдсөн {count("paid")} · Нийт {bookings.length}
         </p>
 
-        <ul className="mt-6 space-y-3">
+        <AdminMap bookings={bookings} focus={focus} onFocus={setFocus} />
+
+        <h2 className="mt-8 text-lg font-semibold text-emerald-200">
+          Төлбөр төлсөн ({count("paid")})
+        </h2>
+        <ul className="mt-3 space-y-2">
+          {count("paid") === 0 && <li className="text-sm text-zinc-500">Одоогоор төлсөн хүн алга.</li>}
+          {bookings
+            .filter((b) => b.status === "paid")
+            .map((b) => (
+              <li key={b.id}>
+                <button
+                  type="button"
+                  onClick={() => setFocus(focus === b.seat.id ? null : b.seat.id)}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-left ${
+                    focus === b.seat.id ? "bg-emerald-500/25 ring-1 ring-emerald-300" : "bg-emerald-500/10 hover:bg-emerald-500/15"
+                  }`}
+                >
+                  <span className="truncate font-medium">{b.name}</span>
+                  <span className="shrink-0 text-sm text-zinc-300">
+                    {b.seat.label} · {b.seat.row}-р эгнээ, {b.seat.seat}-р суудал
+                  </span>
+                </button>
+              </li>
+            ))}
+        </ul>
+
+        <h2 className="mt-8 text-lg font-semibold text-zinc-200">Бүх захиалга</h2>
+        <ul className="mt-3 space-y-3">
           {bookings.length === 0 && <li className="text-zinc-500">Захиалга алга.</li>}
           {bookings.map((b) => (
             <li key={b.id} className="flex flex-wrap items-center gap-4 rounded-2xl bg-white/5 p-4">
