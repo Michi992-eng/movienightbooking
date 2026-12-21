@@ -315,7 +315,6 @@ function Payment() {
 
         <p className="mt-6 rounded-xl bg-rose-900/10 p-4 text-sm">
           Гүйлгээний утга дээр <b>өөрийн нэр</b>, <b>анги</b>, <b>тасалбарын дугаараа</b> бичнэ үү.
-          <span className="mt-1 block font-mono text-xs">Жишээ: {name.trim() || "Bagaa"}, 12-4, {tickets.join(" ")}</span>
         </p>
       </div>
 
