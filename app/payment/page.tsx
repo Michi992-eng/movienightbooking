@@ -15,7 +15,7 @@ type Booking = {
   expiresAt: number;
 };
 
-const ACCOUNT = { number: "MN500004000", owner: "Bold" };
+const ACCOUNT = { number: "MN040015003105108823", owner: "Oyuntuya Oyunbaatar" };
 
 const gold =
   "cursor-pointer rounded-full bg-gradient-to-r from-amber-300 to-amber-500 px-6 py-3.5 font-semibold text-amber-950 shadow-[0_8px_40px_rgba(251,191,36,0.4)] transition-transform hover:scale-[1.03] active:scale-95";
@@ -77,7 +77,8 @@ function Status({ initial, requested }: { initial: string; requested?: string })
     try {
       const { toPng } = await import("html-to-image");
       const url = await toPng(node as HTMLElement, {
-        pixelRatio: 2,
+        pixelRatio: 3,
+        style: { transform: "none" },
         cacheBust: true,
         filter: (n) => !(n instanceof HTMLElement && n.classList.contains("shine")),
       });
@@ -128,7 +129,7 @@ function Status({ initial, requested }: { initial: string; requested?: string })
         </div>
         <h1 className="mt-6 font-serif text-4xl italic text-amber-200">Баталгаажлаа!</h1>
         <p className="mt-3 text-zinc-300">
-          {booking.name}, таны төлбөр баталгаажиж суудал тань захиалагдлаа.
+          {booking.name?.trim() ? `${booking.name.trim()}, таны` : "Таны"} төлбөр баталгаажиж суудал тань захиалагдлаа.
         </p>
         <p className="mt-2 text-sm text-zinc-500">{seat}</p>
         <div ref={ticketBox} className="mt-8 text-left">
@@ -182,7 +183,7 @@ function Status({ initial, requested }: { initial: string; requested?: string })
   );
   };
   return (
-    <div className={`mx-auto w-full ${booking.status === "paid" ? "max-w-4xl" : "max-w-md"}`}>{view()}</div>
+    <div className={`mx-auto w-full ${booking.status === "paid" ? "max-w-5xl" : "max-w-md"}`}>{view()}</div>
   );
 }
 
@@ -254,7 +255,7 @@ function Payment() {
           <div>
             <dt className="text-[10px] uppercase tracking-[0.3em] text-rose-800">Дансны дугаар</dt>
             <dd className="mt-1 flex items-center justify-between gap-3">
-              <span className="font-mono text-2xl font-semibold">{ACCOUNT.number}</span>
+              <span className="break-all font-mono text-xl font-semibold sm:text-2xl">{ACCOUNT.number}</span>
               <button
                 type="button"
                 onClick={() =>
@@ -289,8 +290,8 @@ function Payment() {
         </dl>
 
         <p className="mt-6 rounded-xl bg-rose-900/10 p-4 text-sm">
-          Гүйлгээний утга дээр <b>өөрийн нэр</b> болон <b>тасалбарын дугаараа</b> бичнэ үү.
-          <span className="mt-1 block font-mono text-xs">Жишээ: {name.trim() || "Нэр"} {tickets.join(" ")}</span>
+          Гүйлгээний утга дээр <b>өөрийн нэр</b>, <b>анги</b>, <b>тасалбарын дугаараа</b> бичнэ үү.
+          <span className="mt-1 block font-mono text-xs">Жишээ: {name.trim() || "Bagaa"}, 12-4, {tickets.join(" ")}</span>
         </p>
       </div>
 
