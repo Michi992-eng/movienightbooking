@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { clearBookingId, getClientId, setBookingId, useBookingId } from "../client";
 import { parseSeat } from "../seats";
-import { EVENT, money, Ticket } from "../ticket";
+import { DRINKS, money, parseDrink, parsePkg, pkgPrice, plainName, Ticket, withOrder } from "../ticket";
 
 type Booking = {
   id: string;
@@ -129,11 +129,11 @@ function Status({ initial, requested }: { initial: string; requested?: string })
         </div>
         <h1 className="mt-6 font-serif text-4xl italic text-amber-200">Баталгаажлаа!</h1>
         <p className="mt-3 text-zinc-300">
-          {booking.name?.trim() ? `${booking.name.trim()}, таны` : "Таны"} төлбөр баталгаажиж суудал тань захиалагдлаа.
+          {plainName(booking.name) ? `${plainName(booking.name)}, таны` : "Таны"} төлбөр баталгаажиж суудал тань захиалагдлаа.
         </p>
         <p className="mt-2 text-sm text-zinc-500">{seat}</p>
         <div ref={ticketBox} className="mt-8 text-left">
-          <Ticket seat={booking.seat} index={0} name={booking.name} />
+          <Ticket seat={booking.seat} index={0} name={plainName(booking.name)} />
         </div>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <button type="button" onClick={download} disabled={saving} className={`${gold} disabled:opacity-60`}>
@@ -200,6 +200,8 @@ function Payment() {
   // 1 хүн 1 тасалбар: зөвхөн эхний суудлыг авна.
   const seat = (params.get("seats") ?? "").split(",").map(parseSeat).find(Boolean) ?? null;
   const tickets = seat ? [seat.id] : [];
+  const pkg = parsePkg(params.get("pkg"));
+  const drink = parseDrink(params.get("drink"));
 
   const book = async () => {
     if (!seat) return;
@@ -209,7 +211,7 @@ function Payment() {
       const res = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientId: getClientId(), name, seatId: seat.id }),
+        body: JSON.stringify({ clientId: getClientId(), name: withOrder(name, pkg, drink), seatId: seat.id }),
       });
       const d = await res.json();
       dialog.current?.close();
@@ -283,9 +285,15 @@ function Payment() {
               ))}
             </dd>
           </div>
+          <div>
+            <dt className="text-[10px] uppercase tracking-[0.3em] text-rose-800">Багц</dt>
+            <dd className="mt-1 text-lg font-semibold">
+              {pkg === "combo" ? `🍿 Тасалбар + Попкорн + ${DRINKS[drink]}` : "🎟️ Зөвхөн тасалбар"}
+            </dd>
+          </div>
           <div className="flex items-baseline justify-between border-t-2 border-dashed border-rose-900/30 pt-5">
             <dt className="text-sm">Нийт дүн</dt>
-            <dd className="font-serif text-3xl font-semibold">{money(tickets.length * EVENT.price)}</dd>
+            <dd className="font-serif text-3xl font-semibold">{money(tickets.length * pkgPrice(pkg))}</dd>
           </div>
         </dl>
 
@@ -300,7 +308,7 @@ function Payment() {
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          maxLength={60}
+          maxLength={40}
           autoComplete="name"
           placeholder="Гүйлгээний утга дээр бичсэн нэр"
           className="mt-2 w-full rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-zinc-100 outline-none focus:border-amber-300"
