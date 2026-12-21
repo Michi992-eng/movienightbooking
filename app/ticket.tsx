@@ -16,9 +16,22 @@ export const EVENT = {
   time: "1:00",
   period: "pm",
   title: "Last Christmas",
-  price: 8000, // нэг суудлын үнэ, ₮
+  price: 5000, // зөвхөн тасалбар, ₮
   poster: "/last-christmas-poster.jpg", // постер (public/ дотор)
 };
+
+// Багцууд: зөвхөн тасалбар, эсвэл тасалбар + попкорн + ундаа
+export type Pkg = "ticket" | "combo";
+export type Drink = "sprite" | "fuzetea";
+export const COMBO_PRICE = 9000;
+export const DRINKS: Record<Drink, string> = { sprite: "Sprite", fuzetea: "FuzeTea" };
+export const pkgPrice = (pkg: Pkg) => (pkg === "combo" ? COMBO_PRICE : EVENT.price);
+export const parsePkg = (p: string | null): Pkg => (p === "combo" ? "combo" : "ticket");
+export const parseDrink = (d: string | null): Drink => (d === "fuzetea" ? "fuzetea" : "sprite");
+/** Админд харагдахын тулд сонголтыг нэрний ард нэмнэ. Харуулахдаа хасна. */
+export const withOrder = (name: string, pkg: Pkg, drink: Drink) =>
+  pkg === "combo" ? `${name.trim()} · Combo/${DRINKS[drink]}` : name.trim();
+export const plainName = (name?: string) => name?.split(" · ")[0]?.trim() ?? "";
 
 export type { Seat } from "./seats";
 import type { Seat } from "./seats";
@@ -236,10 +249,23 @@ export function Tickets({ seats, onClose }: { seats: Seat[]; onClose: () => void
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
 
+  const [pkg, setPkg] = useState<Pkg>("ticket");
+  const [drink, setDrink] = useState<Drink>("sprite");
+  const drinkCard = useRef<HTMLDivElement>(null);
+
   const pay = () => {
     ref.current?.close();
-    router.push(`/payment?seats=${seats.map((s) => s.id).join(",")}`);
+    const q = new URLSearchParams({ seats: seats.map((s) => s.id).join(","), pkg });
+    if (pkg === "combo") q.set("drink", drink);
+    router.push(`/payment?${q}`);
   };
+
+  // Попкорнтой багц сонгохоор ундааны карт гарч ирээд, дэлгэц түүн рүү гүйнэ.
+  useEffect(() => {
+    if (pkg !== "combo") return;
+    const t = setTimeout(() => drinkCard.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 250);
+    return () => clearTimeout(t);
+  }, [pkg]);
 
   useEffect(() => {
     const d = ref.current;
@@ -253,7 +279,7 @@ export function Tickets({ seats, onClose }: { seats: Seat[]; onClose: () => void
       aria-label="Тасалбарууд"
       className="fade-in fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-[#0b090f] p-0 text-zinc-100 backdrop:bg-black"
     >
-      <div className="mx-auto max-w-5xl px-4 pb-44 pt-8">
+      <div className="mx-auto max-w-[1400px] px-4 pb-44 pt-8">
         <header className="mb-8 flex items-center justify-between">
           <button
             type="button"
@@ -262,15 +288,88 @@ export function Tickets({ seats, onClose }: { seats: Seat[]; onClose: () => void
           >
             ← Буцах
           </button>
-          <h2 className="font-serif text-2xl italic text-amber-200">
-            Таны тасалбар · {seats.length}
-          </h2>
+          <h2 className="font-serif text-2xl italic text-amber-200">Багцаа сонгоно уу</h2>
         </header>
-        <div className="flex flex-col gap-7">
-          {seats.map((seat, i) => (
-            <Ticket key={seat.id} seat={seat} index={i} />
-          ))}
-        </div>
+
+        <section>
+          <div className="grid gap-6 lg:grid-cols-2">
+            {(
+              [
+                { id: "ticket", title: "Зөвхөн тасалбар", note: "Кино үзэх тасалбар" },
+                { id: "combo", title: "Тасалбар + Попкорн + Ундаа", note: "Попкорн, ундаа дагалдана" },
+              ] as const
+            ).map((o) => (
+              <div
+                key={o.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => setPkg(o.id)}
+                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setPkg(o.id)}
+                aria-pressed={pkg === o.id}
+                className={`flex cursor-pointer flex-col overflow-hidden rounded-3xl border-2 transition ${
+                  pkg === o.id
+                    ? "border-amber-300 bg-amber-300/10 shadow-[0_0_40px_rgba(251,191,36,0.25)]"
+                    : "border-white/15 bg-white/5 hover:bg-white/10"
+                }`}
+              >
+                <div className="flex flex-col items-center justify-center gap-3 px-4 py-8 sm:flex-row sm:px-6">
+                  <div className="w-full sm:w-[74%] sm:flex-none">
+                    <Ticket seat={seats[0]} index={0} />
+                  </div>
+                  {o.id === "combo" && (
+                    <div className="flex flex-1 items-center justify-center gap-1">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/popcorn.png" alt="" aria-hidden className="flow-a h-28 w-28 object-contain drop-shadow-2xl sm:h-36 sm:w-36" />
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-4 border-t border-white/10 p-5">
+                  <div className="flex-1">
+                    <p className="text-lg font-semibold text-zinc-100">{o.title}</p>
+                    <p className="text-sm text-zinc-400">{o.note}</p>
+                  </div>
+                  <p className="font-serif text-3xl text-amber-200">{money(pkgPrice(o.id))}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {pkg === "combo" && (
+            <div ref={drinkCard} className="pop-out mt-6 rounded-3xl border-2 border-amber-300/60 bg-amber-300/5 p-6">
+              <p className="mb-4 font-serif text-xl italic text-amber-200">Ундаагаа сонгоно уу</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {(Object.keys(DRINKS) as Drink[]).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setDrink(d)}
+                    aria-pressed={drink === d}
+                    className={`flex cursor-pointer items-center gap-5 rounded-2xl border-2 p-4 text-left transition ${
+                      drink === d
+                        ? "border-amber-300 bg-amber-300/15 shadow-[0_0_30px_rgba(251,191,36,0.25)]"
+                        : "border-white/15 bg-white/5 hover:bg-white/10"
+                    }`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/${d}.png`} alt="" aria-hidden className={`flow-b flex-none object-contain drop-shadow-xl ${d === "sprite" ? "h-36 w-[4.5rem]" : "h-36 w-20"}`} />
+                    <span className="flex-1">
+                      <span className="block text-2xl font-semibold text-zinc-100">{DRINKS[d]}</span>
+                      <span className="block text-sm text-zinc-400">Ундаа</span>
+                    </span>
+                    <span
+                      aria-hidden
+                      className={`flex h-7 w-7 items-center justify-center rounded-full border-2 text-sm ${
+                        drink === d ? "border-amber-300 bg-amber-300 text-amber-950" : "border-white/30"
+                      }`}
+                    >
+                      {drink === d && "✓"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
       </div>
 
       <div className="pop fixed bottom-6 right-6 flex flex-col items-end gap-2">
@@ -281,7 +380,7 @@ export function Tickets({ seats, onClose }: { seats: Seat[]; onClose: () => void
         >
           Төлбөр төлөх
           <span className="rounded-full bg-amber-950 px-4 py-2.5 text-amber-200">
-            {money(seats.length * EVENT.price)}
+            {money(seats.length * pkgPrice(pkg))}
           </span>
         </button>
       </div>
