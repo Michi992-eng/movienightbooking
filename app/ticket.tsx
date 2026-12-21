@@ -1,101 +1,234 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { Dancing_Script } from "next/font/google";
+import { useEffect, useRef, useState } from "react";
+
+const script = Dancing_Script({ subsets: ["latin"], weight: ["600", "700"] });
 
 // Movie night-ийн мэдээллээ энд солино
 export const EVENT = {
-  date: "20 December",
+  weekday: "THU",
+  day: "24",
+  month: "Dec",
+  date: "24 December",
   year: "2026",
-  time: "7:30",
+  time: "1:00",
   period: "pm",
-  title: "Movie Night",
-  venue: "a cozy movie theatre",
-  price: 15000, // нэг суудлын үнэ, ₮
-  poster: "", // жишээ: "/poster.jpg" (зургаа public/ дотор хийнэ)
+  title: "Last Christmas",
+  price: 8000, // нэг суудлын үнэ, ₮
+  poster: "/last-christmas-poster.jpg", // постер (public/ дотор)
 };
 
 export type { Seat } from "./seats";
 import type { Seat } from "./seats";
 
-const BARS = [3, 1, 2, 1, 4, 1, 1, 2, 3, 1, 2, 4, 1, 1, 3, 2, 1, 4, 2, 1, 1, 3, 1, 2, 4, 1, 2, 1, 3];
+const BARS = [3, 1, 2, 1, 4, 1, 1, 2, 3, 1, 2, 4, 1, 1, 3, 2, 1, 4, 2, 1, 1, 3, 1, 2, 4, 1, 2, 1, 3, 1, 2, 3, 1, 4, 2];
 
 export const money = (n: number) => `${n.toLocaleString("en-US")}₮`;
-const notch = "absolute h-7 w-7 rounded-full bg-[#0b090f]";
+
+const GREEN = "#1d5a3a";
+const W = 895;
+const H = 400;
+
+const ico = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+
+function Calendar() {
+  return (
+    <svg viewBox="0 0 32 32" className="h-8 w-8" {...ico} aria-hidden>
+      <rect x="4" y="6" width="24" height="22" rx="3" fill="currentColor" stroke="none" />
+      <path d="M10 3v6M22 3v6" stroke={GREEN} strokeWidth={0} />
+      {[0, 1, 2, 3].map((c) =>
+        [0, 1].map((r) => <rect key={`${c}${r}`} x={7 + c * 5.4} y={14 + r * 6.5} width="3.6" height="3.6" rx=".6" fill="#f5eddc" stroke="none" />),
+      )}
+      <rect x="4" y="6" width="24" height="5" rx="2" fill="#f5eddc" opacity=".35" stroke="none" />
+    </svg>
+  );
+}
+function Clock() {
+  return (
+    <svg viewBox="0 0 32 32" className="h-8 w-8" {...ico} aria-hidden>
+      <circle cx="16" cy="16" r="12.5" strokeWidth={2.4} />
+      <path d="M16 8.5V16l5 3" strokeWidth={2.4} />
+    </svg>
+  );
+}
+function ReelIcon({ className = "h-8 w-8" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" className={className} aria-hidden>
+      <circle cx="16" cy="16" r="14" fill="currentColor" />
+      <circle cx="16" cy="16" r="2.6" fill="#f5eddc" />
+      {[0, 72, 144, 216, 288].map((r) => (
+        <circle key={r} cx="16" cy="7.8" r="3" fill="#f5eddc" transform={`rotate(${r} 16 16)`} />
+      ))}
+    </svg>
+  );
+}
+function Clapper() {
+  return (
+    <svg viewBox="0 0 48 44" className="h-11 w-12 opacity-80" {...ico} aria-hidden>
+      <rect x="5" y="17" width="38" height="24" rx="2.5" />
+      <path d="M5 17 40 8l3 8-38 3zM12 14.5l4 6M21 12l4 6M30 9.5l4 6M5 25h38" />
+      <path d="M17 31h14m-5-3 5 3-5 3" />
+    </svg>
+  );
+}
+function Chair() {
+  return (
+    <svg viewBox="0 0 48 48" className="h-11 w-11 opacity-80" {...ico} aria-hidden>
+      <path d="M13 8h22c3 0 5 2 5 5v12H8V13c0-3 2-5 5-5z" />
+      <path d="M6 22c-2 0-3 1-3 3v8c0 2 1 3 3 3h36c2 0 3-1 3-3v-8c0-2-1-3-3-3-2 0-3 1-3 3v4H9v-4c0-2-1-3-3-3zM13 40v4M35 40v4" />
+    </svg>
+  );
+}
+const Spark = ({ className = "" }: { className?: string }) => (
+  <svg viewBox="0 0 20 20" className={`h-5 w-5 ${className}`} aria-hidden>
+    <path d="M10 0c.8 5 5 9.2 10 10-5 .8-9.2 5-10 10-.8-5-5-9.2-10-10 5-.8 9.2-5 10-10z" fill="currentColor" />
+  </svg>
+);
 
 export function Ticket({ seat, index, name }: { seat: Seat; index: number; name?: string }) {
-  return (
-    <article
-      data-ticket={seat.id}
-      style={{ animationDelay: `${150 + Math.min(index, 8) * 130}ms` }}
-      className="ticket-in relative flex w-full flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-[#f8f0df] to-[#e5d5b8] font-serif text-[#2a1a1c] shadow-[0_20px_60px_rgba(251,191,36,0.18)] md:min-h-72 md:flex-row"
-    >
-      <div className="flex flex-col justify-between gap-5 p-7 md:w-[38%]">
-        <div>
-          <p className="font-sans text-[10px] uppercase tracking-[0.4em] text-rose-800">
-            ✦ Admit one · №{String(index + 1).padStart(2, "0")}
-          </p>
-          <p className="mt-3 text-4xl font-semibold leading-none">{EVENT.date}</p>
-          <p className="mt-2 text-4xl font-semibold leading-none">
-            {EVENT.time}
-            <span className="text-xl">{EVENT.period}</span>
-            <span className="ml-3 text-xl font-normal">{EVENT.year}</span>
-          </p>
-        </div>
+  const wrap = useRef<HTMLDivElement>(null);
+  const [k, setK] = useState(1);
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const f = () => setK(Math.min(1, el.clientWidth / W));
+    f();
+    const ro = new ResizeObserver(f);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const no = String(index + 1).padStart(2, "0");
 
-        <svg viewBox="0 0 260 130" aria-hidden className="w-full max-w-52 fill-none stroke-rose-800">
-          <path
-            className="draw"
-            pathLength={1}
-            d="M10 115 C50 115 90 95 90 78 C90 64 68 66 72 80 C78 100 175 85 248 8"
-          />
+  return (
+    <div
+      ref={wrap}
+      style={{ height: H * k, animationDelay: `${150 + Math.min(index, 8) * 130}ms` }}
+      className="ticket-in mx-auto w-full max-w-[895px]"
+    >
+      <article
+        data-ticket={seat.id}
+        style={{
+          width: W,
+          height: H,
+          transform: `scale(${k})`,
+          transformOrigin: "top left",
+          backgroundColor: "#f5eddc",
+          backgroundImage:
+            "radial-gradient(circle at 30% 20%, rgba(255,255,255,.7), transparent 55%), radial-gradient(circle at 80% 90%, rgba(190,160,110,.18), transparent 50%)",
+        }}
+        className="relative overflow-hidden rounded-[26px] font-serif text-[#1f2a22] shadow-[0_20px_60px_rgba(22,101,52,0.35)] ring-1 ring-black/10"
+      >
+        {/* waves */}
+        <svg viewBox="0 0 895 110" className="absolute inset-x-0 bottom-0 h-[110px] w-full" preserveAspectRatio="none" aria-hidden>
+          <defs>
+            <linearGradient id="tkRed" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#9a1d30" />
+              <stop offset="1" stopColor="#5a0e1b" />
+            </linearGradient>
+            <linearGradient id="tkGreen" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor="#14412a" />
+              <stop offset=".6" stopColor="#1f6a44" />
+              <stop offset="1" stopColor="#154a2e" />
+            </linearGradient>
+            <linearGradient id="tkGold" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor="#8f7438" />
+              <stop offset=".5" stopColor="#e6cf95" />
+              <stop offset="1" stopColor="#9a7e40" />
+            </linearGradient>
+          </defs>
+          <path d="M0 6C70 56 200 72 360 68C560 64 720 40 895 14V110H0Z" fill="url(#tkRed)" />
+          <path d="M0 66C120 100 300 86 470 62S760 28 895 40V110H0Z" fill="url(#tkGreen)" />
+          <path d="M380 110C520 92 650 62 790 64C840 65 870 70 895 64V110Z" fill="url(#tkRed)" />
+          <g fill="none" stroke="url(#tkGold)" strokeLinecap="round">
+            <path d="M0 6C70 56 200 72 360 68C560 64 720 40 895 14" strokeWidth="1.6" />
+            <path d="M0 66C120 100 300 86 470 62S760 28 895 40" strokeWidth="2.2" />
+            <path d="M0 71C120 105 300 91 470 67S760 33 895 45" strokeWidth=".9" />
+            <path d="M380 110C520 92 650 62 790 64C840 65 870 70 895 64" strokeWidth="1.6" />
+          </g>
+        </svg>
+        {/* header */}
+        <p className="absolute left-7 top-5 flex items-center gap-2 font-serif text-[15px] uppercase tracking-[0.22em] text-[#1f3a2a]">
+          <Spark className="text-[#1d5a3a]" /> Admit one <span>·</span> No. {no} <Spark className="text-[#1d5a3a]" />
+        </p>
+
+        {/* title */}
+        <p className={`${script.className} absolute left-7 top-[38px] whitespace-nowrap text-[54px] font-bold leading-[1.1] text-[#1d5a3a]`}>
+          Movie Night Day
+        </p>
+        <svg viewBox="0 0 330 12" className="absolute left-8 top-[106px] h-3 w-[330px]" aria-hidden>
+          <path d="M2 8C60 2 200 3 326 6" fill="none" stroke="#1d5a3a" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
 
-        <dl className="grid grid-cols-2 gap-2">
-          <div className="rounded-xl bg-rose-900 p-3 text-amber-100">
-            <dt className="font-sans text-[10px] uppercase tracking-widest opacity-70">Эгнээ</dt>
-            <dd className="text-3xl">{seat.row}</dd>
-          </div>
-          <div className="rounded-xl bg-rose-900 p-3 text-amber-100">
-            <dt className="font-sans text-[10px] uppercase tracking-widest opacity-70">Суудал</dt>
-            <dd className="text-3xl">{seat.seat}</dd>
-          </div>
-        </dl>
+        {/* date & time */}
+        <div className="absolute left-7 top-[124px] flex items-center gap-3 text-[#7a1424]">
+          <Calendar />
+          <span className="text-[38px] font-bold leading-none">{EVENT.date}</span>
+        </div>
+        <div className="absolute left-7 top-[176px] flex items-center gap-3 text-[#1d5a3a]">
+          <Clock />
+          <span className="text-[28px] leading-none text-[#1f2a22]">
+            {EVENT.time}
+            {EVENT.period}
+          </span>
+          <span className="text-[26px] text-[#1f2a22]/60">|</span>
+          <ReelIcon />
+          <span className="text-[28px] leading-none text-[#1f2a22]">{EVENT.year}</span>
+        </div>
 
-        {name && <p className="truncate text-lg font-semibold">{name}</p>}
-        <p className="flex items-baseline justify-between text-sm">
-          <span>{seat.label}</span>
-          <span className="text-lg font-semibold">{money(EVENT.price)}</span>
+        {/* row & seat */}
+        <div className="absolute left-7 top-[226px] flex w-[360px] gap-3.5">
+          <div className="relative h-[72px] flex-1 rounded-2xl border-2 border-[#c9a86a]/60 bg-gradient-to-br from-[#8a1a2c] to-[#5e0f1c] px-4 pt-2 text-[#f5eddc] shadow-md">
+            <p className="font-sans text-[11px] uppercase tracking-widest opacity-80">Эгнээ</p>
+            <p className="text-[38px] font-semibold leading-[1.05]">{seat.row}</p>
+            <span className="absolute bottom-2 right-3 text-[#f5eddc]">
+              <Clapper />
+            </span>
+          </div>
+          <div className="relative h-[72px] flex-1 rounded-2xl border-2 border-[#c9a86a]/60 bg-gradient-to-br from-[#256b46] to-[#15432b] px-4 pt-2 text-[#f5eddc] shadow-md">
+            <p className="font-sans text-[11px] uppercase tracking-widest opacity-80">Суудал</p>
+            <p className="text-[38px] font-semibold leading-[1.05]">{seat.seat}</p>
+            <span className="absolute bottom-2 right-3 text-[#f5eddc]">
+              <Chair />
+            </span>
+          </div>
+        </div>
+
+        <p className="absolute left-[96px] top-[312px] flex w-[290px] items-center gap-3 text-[17px] italic text-[#1d5a3a]">
+          <span className="h-px flex-1 bg-[#1d5a3a]/60" />
+          Enjoy the movie!
+          <span className="h-px flex-1 bg-[#1d5a3a]/60" />
         </p>
-      </div>
 
-      <div
-        className="relative flex min-h-56 flex-1 flex-col justify-end overflow-hidden bg-[radial-gradient(circle_at_70%_20%,#fde68a_0,#f59e0b_8%,transparent_30%),linear-gradient(160deg,#4c0519,#1e1b4b_55%,#09090b)] bg-cover bg-center p-5 text-white md:my-3 md:rounded-xl"
-        style={EVENT.poster ? { backgroundImage: `url(${EVENT.poster})` } : undefined}
-      >
-        <p className="text-right text-4xl italic drop-shadow-lg">{EVENT.title}</p>
-        <p className="mt-1 text-sm text-white/80">{EVENT.venue}</p>
-      </div>
+        {/* photo */}
+        <div className="absolute left-[402px] top-[42px] h-[262px] w-[312px] rounded-2xl bg-[#fbf6ea] p-[6px] shadow-[0_4px_14px_rgba(60,40,10,0.3)] ring-1 ring-[#c9a86a]/70">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={EVENT.poster}
+            alt={EVENT.title}
+            className="h-[250px] w-[300px] rounded-xl object-cover object-[50%_50%]"
+          />
+        </div>
 
-      <div className="relative flex items-center justify-center border-t-2 border-dashed border-rose-900/30 p-7 md:ml-5 md:w-[17%] md:border-l-2 md:border-t-0">
-        <span className={`${notch} -left-3.5 -top-3.5`} />
-        <span className={`${notch} -right-3.5 -top-3.5 md:-left-3.5 md:right-auto md:top-auto md:-bottom-3.5`} />
-        <div aria-hidden className="flex h-16 flex-1 items-stretch md:h-56 md:w-14 md:flex-none md:flex-col">
+        {/* perforation + stub */}
+        <span aria-hidden className="absolute bottom-0 left-[736px] top-0 border-l-2 border-dotted border-[#7a1424]/60" />
+        <span aria-hidden className="absolute -top-3.5 left-[722px] h-7 w-7 rounded-full bg-[#0b090f]" />
+        <span aria-hidden className="absolute -bottom-3.5 left-[722px] h-7 w-7 rounded-full bg-[#0b090f]" />
+        <Spark className="absolute left-[800px] top-[34px] text-[#1d5a3a]" />
+        <div aria-hidden className="absolute left-[782px] top-[66px] flex h-[176px] w-[58px] flex-col">
           {BARS.map((w, i) => (
-            <span
-              key={i}
-              style={{ flexGrow: w }}
-              className={i % 2 ? "min-h-px min-w-px" : "min-h-px min-w-px bg-[#2a1a1c]"}
-            />
+            <span key={i} style={{ flexGrow: w }} className={i % 2 ? "min-h-px" : "min-h-px bg-[#1d5a3a]"} />
           ))}
         </div>
-        <span className="ml-3 font-mono text-[10px] md:ml-2 md:[writing-mode:vertical-rl]">
+        <p className="absolute left-[850px] top-[70px] font-mono text-[14px] tracking-widest text-[#1d5a3a] [writing-mode:vertical-rl]">
           {seat.id}
-        </span>
-      </div>
-
-      <span aria-hidden className="shine pointer-events-none absolute inset-0" />
-    </article>
+        </p>
+        <p className="absolute left-[752px] top-[250px] w-[130px] truncate text-center font-sans text-[13px] font-semibold">
+          {name || seat.label}
+        </p>
+      </article>
+    </div>
   );
 }
 

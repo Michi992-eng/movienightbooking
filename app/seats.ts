@@ -4,7 +4,7 @@ export const BACK = { rows: 1, seats: 12 };
 
 export type Seat = { id: string; label: string; row: number; seat: number };
 
-const BLOCKS: Record<string, { label: string; rows: number; seats: number }> = {
+export const BLOCKS: Record<string, { label: string; rows: number; seats: number }> = {
   L: { label: "Зүүн жигүүр", ...WING },
   C: { label: "Гол хэсэг", ...CENTER },
   R: { label: "Баруун жигүүр", ...WING },
