@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { clearBookingId, getClientId, setBookingId, useBookingId } from "../client";
 import { parseSeat } from "../seats";
-import { DRINKS, money, parseDrink, parsePkg, pkgPrice, plainName, Ticket, withOrder } from "../ticket";
+import { DRINKS, EXTRAS, extrasList, extrasPrice, money, parseDrink, parseExtras, parsePkg, pkgPrice, plainName, Ticket, withOrder } from "../ticket";
 
 type Booking = {
   id: string;
@@ -202,6 +202,7 @@ function Payment() {
   const tickets = seat ? [seat.id] : [];
   const pkg = parsePkg(params.get("pkg"));
   const drink = parseDrink(params.get("drink"));
+  const extras = parseExtras(params.get("extras"));
 
   const book = async () => {
     if (!seat) return;
@@ -211,7 +212,7 @@ function Payment() {
       const res = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientId: getClientId(), name: withOrder(name, pkg, drink), seatId: seat.id }),
+        body: JSON.stringify({ clientId: getClientId(), name: withOrder(name, pkg, drink, extras), seatId: seat.id }),
       });
       const d = await res.json();
       dialog.current?.close();
@@ -291,9 +292,24 @@ function Payment() {
               {pkg === "combo" ? `🍿 Тасалбар + Попкорн + ${DRINKS[drink]}` : "🎟️ Зөвхөн тасалбар"}
             </dd>
           </div>
+          {extrasList(extras).length > 0 && (
+            <div>
+              <dt className="text-[10px] uppercase tracking-[0.3em] text-rose-800">Нэмэлт</dt>
+              <dd className="mt-1 space-y-0.5 text-sm font-semibold">
+                {extrasList(extras).map((x) => (
+                  <p key={x} className="flex justify-between">
+                    <span>
+                      {EXTRAS[x].label} × {extras[x]}
+                    </span>
+                    <span>{money(EXTRAS[x].price * (extras[x] ?? 0))}</span>
+                  </p>
+                ))}
+              </dd>
+            </div>
+          )}
           <div className="flex items-baseline justify-between border-t-2 border-dashed border-rose-900/30 pt-5">
             <dt className="text-sm">Нийт дүн</dt>
-            <dd className="font-serif text-3xl font-semibold">{money(tickets.length * pkgPrice(pkg))}</dd>
+            <dd className="font-serif text-3xl font-semibold">{money(tickets.length * pkgPrice(pkg) + extrasPrice(extras))}</dd>
           </div>
         </dl>
 
@@ -308,7 +324,7 @@ function Payment() {
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          maxLength={40}
+          maxLength={20}
           autoComplete="name"
           placeholder="Гүйлгээний утга дээр бичсэн нэр"
           className="mt-2 w-full rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-zinc-100 outline-none focus:border-amber-300"

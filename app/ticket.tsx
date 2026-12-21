@@ -26,11 +26,42 @@ export type Drink = "sprite" | "fuzetea";
 export const COMBO_PRICE = 9000;
 export const DRINKS: Record<Drink, string> = { sprite: "Sprite", fuzetea: "FuzeTea" };
 export const pkgPrice = (pkg: Pkg) => (pkg === "combo" ? COMBO_PRICE : EVENT.price);
+// Тусад нь авч болох зүйлс
+export type Extra = "sprite" | "fuzetea" | "popcorn";
+export const EXTRAS: Record<Extra, { label: string; price: number }> = {
+  sprite: { label: "Sprite", price: 2000 },
+  fuzetea: { label: "FuzeTea", price: 2000 },
+  popcorn: { label: "Попкорн", price: 4000 },
+};
+export type Extras = Partial<Record<Extra, number>>;
+const MAX_QTY = 10;
+/** "sprite:2,popcorn:1" → { sprite: 2, popcorn: 1 } */
+export const parseExtras = (v: string | null): Extras => {
+  const out: Extras = {};
+  for (const part of (v ?? "").split(",")) {
+    const [k, n] = part.split(":");
+    const q = Math.min(MAX_QTY, Math.max(0, Math.floor(Number(n))));
+    if (k in EXTRAS && q > 0) out[k as Extra] = q;
+  }
+  return out;
+};
+export const extrasList = (e: Extras) => (Object.keys(EXTRAS) as Extra[]).filter((x) => (e[x] ?? 0) > 0);
+export const extrasPrice = (e: Extras) => extrasList(e).reduce((n, x) => n + EXTRAS[x].price * (e[x] ?? 0), 0);
+export const extrasParam = (e: Extras) => extrasList(e).map((x) => `${x}:${e[x]}`).join(",");
+
 export const parsePkg = (p: string | null): Pkg => (p === "combo" ? "combo" : "ticket");
 export const parseDrink = (d: string | null): Drink => (d === "fuzetea" ? "fuzetea" : "sprite");
 /** Админд харагдахын тулд сонголтыг нэрний ард нэмнэ. Харуулахдаа хасна. */
-export const withOrder = (name: string, pkg: Pkg, drink: Drink) =>
-  pkg === "combo" ? `${name.trim()} · Combo/${DRINKS[drink]}` : name.trim();
+export const withOrder = (name: string, pkg: Pkg, drink: Drink, extras: Extras = {}) => {
+  const parts = [];
+  if (pkg === "combo") parts.push(`Combo/${DRINKS[drink]}`);
+  const list = extrasList(extras);
+  if (list.length) {
+    const short = { sprite: "Sprite", fuzetea: "Fuze", popcorn: "Popcorn" } as const;
+    parts.push(`+${list.map((x) => `${short[x]}${(extras[x] ?? 0) > 1 ? `x${extras[x]}` : ""}`).join(",")}`);
+  }
+  return [name.trim(), ...parts].join(" · ");
+};
 export const plainName = (name?: string) => name?.split(" · ")[0]?.trim() ?? "";
 
 export type { Seat } from "./seats";
@@ -168,9 +199,9 @@ export function Ticket({ seat, index, name }: { seat: Seat; index: number; name?
 
         {/* title */}
         <p className={`${script.className} absolute left-7 top-[38px] whitespace-nowrap text-[54px] font-bold leading-[1.1] text-[#1d5a3a]`}>
-          Movie Night Day
+          Movie Night
         </p>
-        <svg viewBox="0 0 330 12" className="absolute left-8 top-[106px] h-3 w-[330px]" aria-hidden>
+        <svg viewBox="0 0 330 12" preserveAspectRatio="none" className="absolute left-8 top-[106px] h-3 w-[250px]" aria-hidden>
           <path d="M2 8C60 2 200 3 326 6" fill="none" stroke="#1d5a3a" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
 
@@ -252,11 +283,18 @@ export function Tickets({ seats, onClose }: { seats: Seat[]; onClose: () => void
   const [pkg, setPkg] = useState<Pkg>("ticket");
   const [drink, setDrink] = useState<Drink>("sprite");
   const drinkCard = useRef<HTMLDivElement>(null);
+  const [extras, setExtras] = useState<Extras>({});
+  const [showExtras, setShowExtras] = useState(false);
+  const extrasCard = useRef<HTMLDivElement>(null);
+  const setQty = (x: Extra, d: number) =>
+    setExtras((e) => ({ ...e, [x]: Math.min(MAX_QTY, Math.max(0, (e[x] ?? 0) + d)) }));
+  const total = seats.length * pkgPrice(pkg) + extrasPrice(extras);
 
   const pay = () => {
     ref.current?.close();
     const q = new URLSearchParams({ seats: seats.map((s) => s.id).join(","), pkg });
     if (pkg === "combo") q.set("drink", drink);
+    if (extrasList(extras).length) q.set("extras", extrasParam(extras));
     router.push(`/payment?${q}`);
   };
 
@@ -266,6 +304,12 @@ export function Tickets({ seats, onClose }: { seats: Seat[]; onClose: () => void
     const t = setTimeout(() => drinkCard.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 250);
     return () => clearTimeout(t);
   }, [pkg]);
+
+  useEffect(() => {
+    if (!showExtras) return;
+    const t = setTimeout(() => extrasCard.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 250);
+    return () => clearTimeout(t);
+  }, [showExtras]);
 
   useEffect(() => {
     const d = ref.current;
@@ -369,6 +413,77 @@ export function Tickets({ seats, onClose }: { seats: Seat[]; onClose: () => void
               </div>
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={() => setShowExtras((v) => !v)}
+            aria-expanded={showExtras}
+            className={`mt-8 flex cursor-pointer items-center gap-3 rounded-full border-2 px-6 py-3 font-semibold transition ${
+              showExtras
+                ? "border-amber-300 bg-amber-300 text-amber-950"
+                : "border-amber-300/70 text-amber-200 hover:bg-amber-300/10"
+            }`}
+          >
+            <span className="text-xl leading-none">{showExtras ? "−" : "+"}</span>
+            Тусад нь авах
+            {extrasList(extras).length > 0 && (
+              <span className="rounded-full bg-amber-950 px-2.5 py-0.5 text-sm text-amber-200">
+                {extrasList(extras).reduce((n, x) => n + (extras[x] ?? 0), 0)}
+              </span>
+            )}
+          </button>
+
+          {showExtras && (
+          <div ref={extrasCard} className="pop-out mt-4 rounded-3xl border-2 border-white/15 bg-white/5 p-6">
+            <p className="font-serif text-xl italic text-amber-200">Тусад нь авах</p>
+            <p className="mb-4 text-sm text-zinc-400">Хүссэн зүйлээ хэдийг ч нэмж авч болно (+ / −)</p>
+            <div className="grid gap-4 lg:grid-cols-3">
+              {(Object.keys(EXTRAS) as Extra[]).map((x) => {
+                const n = extras[x] ?? 0;
+                return (
+                  <div
+                    key={x}
+                    className={`flex items-center gap-4 rounded-2xl border-2 p-4 transition ${
+                      n > 0
+                        ? "border-amber-300 bg-amber-300/15 shadow-[0_0_30px_rgba(251,191,36,0.25)]"
+                        : "border-white/15 bg-white/5"
+                    }`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/${x}.png`} alt="" aria-hidden className="h-24 w-16 flex-none object-contain drop-shadow-xl" />
+                    <div className="flex-1">
+                      <p className="text-lg font-semibold text-zinc-100">{EXTRAS[x].label}</p>
+                      <p className="font-serif text-xl text-amber-200">{money(EXTRAS[x].price)}</p>
+                    </div>
+                    <div className="flex flex-none items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setQty(x, -1)}
+                        disabled={n === 0}
+                        aria-label={`${EXTRAS[x].label} хасах`}
+                        className="h-9 w-9 cursor-pointer rounded-full border-2 border-white/25 text-xl leading-none text-zinc-100 transition hover:bg-white/10 disabled:cursor-default disabled:opacity-30"
+                      >
+                        −
+                      </button>
+                      <span className="w-6 text-center text-lg font-semibold tabular-nums text-zinc-100" aria-live="polite">
+                        {n}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setQty(x, 1)}
+                        disabled={n >= MAX_QTY}
+                        aria-label={`${EXTRAS[x].label} нэмэх`}
+                        className="h-9 w-9 cursor-pointer rounded-full bg-amber-300 text-xl font-semibold leading-none text-amber-950 transition hover:bg-amber-200 disabled:cursor-default disabled:opacity-30"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          )}
         </section>
       </div>
 
@@ -380,7 +495,7 @@ export function Tickets({ seats, onClose }: { seats: Seat[]; onClose: () => void
         >
           Төлбөр төлөх
           <span className="rounded-full bg-amber-950 px-4 py-2.5 text-amber-200">
-            {money(seats.length * pkgPrice(pkg))}
+            {money(total)}
           </span>
         </button>
       </div>
