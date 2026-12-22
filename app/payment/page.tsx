@@ -315,7 +315,7 @@ function Payment() {
         </dl>
 
         <p className="mt-6 rounded-xl bg-rose-900/10 p-4 text-sm">
-          Гүйлгээний утга дээр <b>өөрийн нэр</b>, <b>анги</b>, <b>тасалбарын дугаараа</b> бичнэ үү.
+          Гүйлгээний утга дээр <b>өөрийн нэр</b>, <b>ангиа</b> бичнэ үү.
         </p>
       </div>
 
@@ -326,7 +326,7 @@ function Payment() {
           onChange={(e) => setName(e.target.value)}
           maxLength={20}
           autoComplete="name"
-          placeholder="Гүйлгээний утга дээр бичсэн нэр"
+          placeholder="Нэр, анги"
           className="mt-2 w-full rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-zinc-100 outline-none focus:border-amber-300"
         />
       </label>
