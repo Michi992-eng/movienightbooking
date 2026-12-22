@@ -23,7 +23,7 @@ export const EVENT = {
 // Багцууд: зөвхөн тасалбар, эсвэл тасалбар + попкорн + ундаа
 export type Pkg = "ticket" | "combo";
 export type Drink = "sprite" | "fuzetea";
-export const COMBO_PRICE = 9000;
+export const COMBO_PRICE = 9900;
 export const DRINKS: Record<Drink, string> = { sprite: "Sprite", fuzetea: "FuzeTea" };
 export const pkgPrice = (pkg: Pkg) => (pkg === "combo" ? COMBO_PRICE : EVENT.price);
 // Тусад нь авч болох зүйлс
