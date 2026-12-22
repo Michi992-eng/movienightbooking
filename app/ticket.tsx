@@ -25,6 +25,11 @@ export type Pkg = "ticket" | "combo";
 export type Drink = "sprite" | "fuzetea";
 export const COMBO_PRICE = 9900;
 export const DRINKS: Record<Drink, string> = { sprite: "Sprite", fuzetea: "FuzeTea" };
+export type Popcorn = "choco" | "donkey";
+export const POPCORNS: Record<Popcorn, { label: string; sub: string; img: string }> = {
+  choco: { label: "Little Donkey", sub: "Dark Chocolate", img: "/popcorn-choco.png" },
+  donkey: { label: "Little Donkey", sub: "Classic Caramel", img: "/popcorn-donkey.png" },
+};
 export const pkgPrice = (pkg: Pkg) => (pkg === "combo" ? COMBO_PRICE : EVENT.price);
 // Тусад нь авч болох зүйлс
 export type Extra = "sprite" | "fuzetea" | "popcorn";
@@ -50,11 +55,12 @@ export const extrasPrice = (e: Extras) => extrasList(e).reduce((n, x) => n + EXT
 export const extrasParam = (e: Extras) => extrasList(e).map((x) => `${x}:${e[x]}`).join(",");
 
 export const parsePkg = (p: string | null): Pkg => (p === "combo" ? "combo" : "ticket");
+export const parsePopcorn = (v: string | null): Popcorn => (v === "donkey" ? "donkey" : "choco");
 export const parseDrink = (d: string | null): Drink => (d === "fuzetea" ? "fuzetea" : "sprite");
 /** Админд харагдахын тулд сонголтыг нэрний ард нэмнэ. Харуулахдаа хасна. */
-export const withOrder = (name: string, pkg: Pkg, drink: Drink, extras: Extras = {}) => {
+export const withOrder = (name: string, pkg: Pkg, drink: Drink, extras: Extras = {}, popcorn: Popcorn = "choco") => {
   const parts = [];
-  if (pkg === "combo") parts.push(`Combo/${DRINKS[drink]}`);
+  if (pkg === "combo") parts.push(`Combo/${DRINKS[drink]}/${popcorn === "donkey" ? "Caramel" : "Choco"}`);
   const list = extrasList(extras);
   if (list.length) {
     const short = { sprite: "Sprite", fuzetea: "Fuze", popcorn: "Popcorn" } as const;
@@ -282,6 +288,7 @@ export function Tickets({ seats, onClose }: { seats: Seat[]; onClose: () => void
 
   const [pkg, setPkg] = useState<Pkg>("ticket");
   const [drink, setDrink] = useState<Drink>("sprite");
+  const [popcorn, setPopcorn] = useState<Popcorn>("choco");
   const drinkCard = useRef<HTMLDivElement>(null);
   const [extras, setExtras] = useState<Extras>({});
   const [showExtras, setShowExtras] = useState(false);
@@ -293,7 +300,10 @@ export function Tickets({ seats, onClose }: { seats: Seat[]; onClose: () => void
   const pay = () => {
     ref.current?.close();
     const q = new URLSearchParams({ seats: seats.map((s) => s.id).join(","), pkg });
-    if (pkg === "combo") q.set("drink", drink);
+    if (pkg === "combo") {
+      q.set("drink", drink);
+      q.set("popcorn", popcorn);
+    }
     if (extrasList(extras).length) q.set("extras", extrasParam(extras));
     router.push(`/payment?${q}`);
   };
@@ -407,6 +417,38 @@ export function Tickets({ seats, onClose }: { seats: Seat[]; onClose: () => void
                       }`}
                     >
                       {drink === d && "✓"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <p className="mb-4 mt-8 font-serif text-xl italic text-amber-200">Попкорноо сонгоно уу</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {(Object.keys(POPCORNS) as Popcorn[]).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setPopcorn(c)}
+                    aria-pressed={popcorn === c}
+                    className={`flex cursor-pointer items-center gap-5 rounded-2xl border-2 p-4 text-left transition ${
+                      popcorn === c
+                        ? "border-amber-300 bg-amber-300/15 shadow-[0_0_30px_rgba(251,191,36,0.25)]"
+                        : "border-white/15 bg-white/5 hover:bg-white/10"
+                    }`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={POPCORNS[c].img} alt="" aria-hidden className="flow-b h-36 w-28 flex-none object-contain drop-shadow-xl" />
+                    <span className="flex-1">
+                      <span className="block text-2xl font-semibold text-zinc-100">{POPCORNS[c].label}</span>
+                      <span className="block text-sm text-zinc-400">{POPCORNS[c].sub}</span>
+                    </span>
+                    <span
+                      aria-hidden
+                      className={`flex h-7 w-7 items-center justify-center rounded-full border-2 text-sm ${
+                        popcorn === c ? "border-amber-300 bg-amber-300 text-amber-950" : "border-white/30"
+                      }`}
+                    >
+                      {popcorn === c && "✓"}
                     </span>
                   </button>
                 ))}
